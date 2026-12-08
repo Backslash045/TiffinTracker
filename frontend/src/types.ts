@@ -2,12 +2,27 @@ export type MealSlot = "Morning" | "Afternoon" | "Night";
 export type EntryType = "veg" | "nonveg" | "advance" | "skip";
 export type LogScope = "all" | "cycle";
 
+export interface UserProfile {
+  id: number;
+  name: string;
+  phone_number: string;
+  whatsapp_verified: boolean;
+  created_at: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: UserProfile;
+}
+
 export interface PackageConfig {
   package_name: string;
   active_slots: MealSlot[];
   meals_per_day: number;
   low_balance_threshold: number;
   payment_day_of_month: number | null;
+  slot_reminder_times: Record<string, string>;
   is_configured: boolean;
   updated_at: string;
 }

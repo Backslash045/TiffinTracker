@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     VERIFY_TOKEN: str = "tiffintrack_verify_token"
     ALLOWED_PHONE_NUMBER: str = ""
     CRON_SECRET: str = ""
+    JWT_SECRET: str = "tiffintrack-dev-secret-change-in-production"
+    APP_URL: str = "https://tiffin-tracker-azure.vercel.app"
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILES or ".env",

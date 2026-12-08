@@ -1,25 +1,46 @@
 import type {
+  AuthTokenResponse,
   DashboardSummary,
   EntryType,
   LogScope,
   MealSlot,
   PackageConfig,
   TiffinLog,
+  UserProfile,
   WebhookActionResult,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
+const TOKEN_KEY = "tiffintrack_token";
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken();
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers || {}),
     },
     ...init,
   });
 
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/api/auth/")) {
+      setStoredToken(null);
+      window.dispatchEvent(new Event("tiffintrack:unauthorized"));
+    }
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -39,6 +60,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  register: async (payload: { name: string; phone_number: string; password: string }) => {
+    const res = await request<AuthTokenResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setStoredToken(res.access_token);
+    return res;
+  },
+
+  login: async (payload: { phone_number: string; password: string }) => {
+    const res = await request<AuthTokenResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setStoredToken(res.access_token);
+    return res;
+  },
+
+  me: () => request<UserProfile>("/api/auth/me"),
+
+  logout: () => {
+    setStoredToken(null);
+  },
+
   getDashboard: () => request<DashboardSummary>("/api/dashboard"),
 
   getLogs: (params?: {
@@ -98,6 +143,7 @@ export const api = {
     meals_per_day?: number;
     low_balance_threshold?: number;
     payment_day_of_month?: number | null;
+    slot_reminder_times?: Record<string, string>;
   }) =>
     request<PackageConfig>("/api/package", {
       method: "PUT",

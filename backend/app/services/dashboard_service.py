@@ -9,11 +9,11 @@ from app.schemas import DashboardSummary, LastAdvanceInfo, PackageConfigRead
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
-def get_package_config(session: Session) -> PackageConfig:
-    pkg = session.exec(select(PackageConfig).where(PackageConfig.id == 1)).first()
+def get_package_config(session: Session, user_id: int) -> PackageConfig:
+    pkg = session.exec(select(PackageConfig).where(PackageConfig.user_id == user_id)).first()
     if not pkg:
         pkg = PackageConfig(
-            id=1,
+            user_id=user_id,
             package_name="Default Package",
             active_slots_json='["Morning", "Afternoon", "Night"]',
             meals_per_day=3,
@@ -34,20 +34,23 @@ def to_package_read(pkg: PackageConfig) -> PackageConfigRead:
         meals_per_day=pkg.meals_per_day,
         low_balance_threshold=pkg.low_balance_threshold,
         payment_day_of_month=pkg.payment_day_of_month,
+        slot_reminder_times=pkg.slot_reminder_times,
         is_configured=pkg.is_configured,
         updated_at=pkg.updated_at,
     )
 
 
-def get_remaining_meals(session: Session) -> int:
-    total = session.exec(select(func.coalesce(func.sum(TiffinLog.meals_delta), 0))).one()
+def get_remaining_meals(session: Session, user_id: int) -> int:
+    total = session.exec(
+        select(func.coalesce(func.sum(TiffinLog.meals_delta), 0)).where(TiffinLog.user_id == user_id)
+    ).one()
     return int(total or 0)
 
 
-def get_last_advance(session: Session) -> Optional[TiffinLog]:
+def get_last_advance(session: Session, user_id: int) -> Optional[TiffinLog]:
     return session.exec(
         select(TiffinLog)
-        .where(TiffinLog.entry_type == "advance")
+        .where(TiffinLog.user_id == user_id, TiffinLog.entry_type == "advance")
         .order_by(TiffinLog.logged_at.desc(), TiffinLog.id.desc())
     ).first()
 
@@ -73,28 +76,32 @@ def compute_next_payment_due(
 
 def _count_type(
     session: Session,
+    user_id: int,
     entry_type: str,
     since: Optional[datetime] = None,
 ) -> int:
-    stmt = select(func.count(TiffinLog.id)).where(TiffinLog.entry_type == entry_type)
+    stmt = select(func.count(TiffinLog.id)).where(
+        TiffinLog.user_id == user_id,
+        TiffinLog.entry_type == entry_type,
+    )
     if since is not None:
         stmt = stmt.where(TiffinLog.logged_at >= since)
     return int(session.exec(stmt).one() or 0)
 
 
-def get_dashboard_summary(session: Session) -> DashboardSummary:
-    pkg = get_package_config(session)
-    remaining_meals = get_remaining_meals(session)
-    last_adv = get_last_advance(session)
+def get_dashboard_summary(session: Session, user_id: int) -> DashboardSummary:
+    pkg = get_package_config(session, user_id)
+    remaining_meals = get_remaining_meals(session, user_id)
+    last_adv = get_last_advance(session, user_id)
 
-    all_time_veg = _count_type(session, "veg")
-    all_time_nonveg = _count_type(session, "nonveg")
-    all_time_skip = _count_type(session, "skip")
+    all_time_veg = _count_type(session, user_id, "veg")
+    all_time_nonveg = _count_type(session, user_id, "nonveg")
+    all_time_skip = _count_type(session, user_id, "skip")
 
     since = last_adv.logged_at if last_adv else None
-    cycle_veg = _count_type(session, "veg", since)
-    cycle_nonveg = _count_type(session, "nonveg", since)
-    cycle_skip = _count_type(session, "skip", since)
+    cycle_veg = _count_type(session, user_id, "veg", since)
+    cycle_nonveg = _count_type(session, user_id, "nonveg", since)
+    cycle_skip = _count_type(session, user_id, "skip", since)
 
     meals_per_day = max(pkg.meals_per_day, 1)
     estimated_days = round(remaining_meals / meals_per_day, 1) if remaining_meals > 0 else 0.0

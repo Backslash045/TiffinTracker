@@ -7,12 +7,40 @@ EntryType = Literal["veg", "nonveg", "advance", "skip"]
 MealSlot = Literal["Morning", "Afternoon", "Night"]
 
 
+class UserRegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    phone_number: str = Field(..., min_length=8, max_length=20)
+    password: str = Field(..., min_length=4, max_length=100)
+
+
+class UserLoginRequest(BaseModel):
+    phone_number: str = Field(..., min_length=8, max_length=20)
+    password: str = Field(..., min_length=1, max_length=100)
+
+
+class UserRead(BaseModel):
+    id: int
+    name: str
+    phone_number: str
+    whatsapp_verified: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead
+
+
 class PackageConfigRead(BaseModel):
     package_name: str
     active_slots: list[MealSlot]
     meals_per_day: int
     low_balance_threshold: int
     payment_day_of_month: Optional[int] = None
+    slot_reminder_times: dict[str, str]
     is_configured: bool
     updated_at: datetime
 
@@ -23,6 +51,7 @@ class PackageConfigUpdate(BaseModel):
     meals_per_day: Optional[int] = Field(default=None, ge=1, le=3)
     low_balance_threshold: Optional[int] = Field(default=None, ge=0, le=50)
     payment_day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
+    slot_reminder_times: Optional[dict[str, str]] = None
 
     @field_validator("active_slots")
     @classmethod

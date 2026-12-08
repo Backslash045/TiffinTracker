@@ -11,10 +11,16 @@ interface PackageSettingsModalProps {
     meals_per_day: number;
     low_balance_threshold: number;
     payment_day_of_month?: number | null;
+    slot_reminder_times?: Record<string, string>;
   }) => Promise<void>;
 }
 
 const ALL_SLOTS: MealSlot[] = ["Morning", "Afternoon", "Night"];
+const DEFAULT_TIMES: Record<MealSlot, string> = {
+  Morning: "09:30",
+  Afternoon: "14:00",
+  Night: "23:00",
+};
 
 export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsModalProps) {
   const [name, setName] = useState(pkg.package_name);
@@ -24,6 +30,10 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
   const [paymentDay, setPaymentDay] = useState(
     pkg.payment_day_of_month ? String(pkg.payment_day_of_month) : ""
   );
+  const [reminderTimes, setReminderTimes] = useState<Record<string, string>>({
+    ...DEFAULT_TIMES,
+    ...pkg.slot_reminder_times,
+  });
   const [saving, setSaving] = useState(false);
 
   const toggleSlot = (slot: MealSlot) => {
@@ -46,6 +56,7 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
         meals_per_day: mealsPerDay,
         low_balance_threshold: threshold,
         payment_day_of_month: parsedDay && parsedDay >= 1 && parsedDay <= 31 ? parsedDay : undefined,
+        slot_reminder_times: reminderTimes,
       });
       onClose();
     } finally {
@@ -105,6 +116,29 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+              WhatsApp Reminder Times (IST)
+            </label>
+            <div className="mt-2 space-y-2">
+              {slots.map((slot) => (
+                <div key={slot} className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {slot}
+                  </span>
+                  <input
+                    type="time"
+                    value={reminderTimes[slot] || DEFAULT_TIMES[slot]}
+                    onChange={(e) =>
+                      setReminderTimes((prev) => ({ ...prev, [slot]: e.target.value }))
+                    }
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+              ))}
             </div>
           </div>
 

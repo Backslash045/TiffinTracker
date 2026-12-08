@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  LogOut,
   MessageCircle,
   Moon,
   RefreshCw,
@@ -7,7 +8,8 @@ import {
   Sun,
   UtensilsCrossed,
 } from "lucide-react";
-import { api } from "./api";
+import { api, getStoredToken } from "./api";
+import { AuthScreen } from "./components/AuthScreen";
 import { LogsTable } from "./components/LogsTable";
 import { OverviewCards } from "./components/OverviewCards";
 import { PackageSettingsModal } from "./components/PackageSettingsModal";
@@ -19,6 +21,7 @@ import type {
   LogScope,
   MealSlot,
   TiffinLog,
+  UserProfile,
 } from "./types";
 
 export default function App() {
@@ -27,6 +30,9 @@ export default function App() {
     if (saved) return saved === "dark";
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
+
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(getStoredToken()));
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [logs, setLogs] = useState<TiffinLog[]>([]);
@@ -44,7 +50,30 @@ export default function App() {
     localStorage.setItem("tiffintrack_theme", dark ? "dark" : "light");
   }, [dark]);
 
+  useEffect(() => {
+    const onUnauth = () => {
+      setUser(null);
+      setSummary(null);
+      setLogs([]);
+    };
+    window.addEventListener("tiffintrack:unauthorized", onUnauth);
+    return () => window.removeEventListener("tiffintrack:unauthorized", onUnauth);
+  }, []);
+
+  useEffect(() => {
+    if (!getStoredToken()) {
+      setAuthChecking(false);
+      return;
+    }
+    api
+      .me()
+      .then((u) => setUser(u))
+      .catch(() => api.logout())
+      .finally(() => setAuthChecking(false));
+  }, []);
+
   const fetchData = useCallback(async () => {
+    if (!user) return;
     try {
       const [dashData, logsData] = await Promise.all([
         api.getDashboard(),
@@ -58,13 +87,34 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, counterScope]);
+  }, [user, typeFilter, counterScope]);
 
   useEffect(() => {
+    if (!user) return;
+    setLoading(true);
     fetchData();
     const interval = setInterval(fetchData, 10000);
     return () => clearInterval(interval);
-  }, [fetchData]);
+  }, [user, fetchData]);
+
+  const handleLogout = () => {
+    api.logout();
+    setUser(null);
+    setSummary(null);
+    setLogs([]);
+  };
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        Loading TiffinTrack...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={(u) => setUser(u)} />;
+  }
 
   const handleLogMeal = async (type: "veg" | "nonveg" | "skip", slot: MealSlot) => {
     setBusy(true);
@@ -124,6 +174,7 @@ export default function App() {
     meals_per_day: number;
     low_balance_threshold: number;
     payment_day_of_month?: number | null;
+    slot_reminder_times?: Record<string, string>;
   }) => {
     await api.updatePackage(payload);
     await fetchData();
@@ -150,7 +201,7 @@ export default function App() {
                 )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Automated Meal & Advance Balance Tracker
+                Signed in as {user.name} ({user.phone_number})
               </p>
             </div>
           </div>
@@ -191,6 +242,15 @@ export default function App() {
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign Out"
+              className="rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
@@ -199,7 +259,7 @@ export default function App() {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
-            {error} — make sure the FastAPI backend is running on port 8000.
+            {error}
           </div>
         )}
 

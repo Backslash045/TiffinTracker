@@ -5,8 +5,9 @@ from fastapi.responses import PlainTextResponse
 from sqlmodel import Session
 from app.config import settings
 from app.database import get_session
+from app.models import User
 from app.schemas import WebhookActionResult, WebhookSimulateRequest
-from app.services.dashboard_service import get_package_config, get_remaining_meals
+from app.services.auth_service import find_user_by_phone, get_current_user
 from app.services.whatsapp_client import send_whatsapp_message
 from app.services.whatsapp_parser import process_whatsapp_command
 
@@ -25,10 +26,6 @@ def verify_whatsapp_webhook(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch.")
 
 
-def _normalize_phone(phone: str) -> str:
-    return "".join(ch for ch in phone if ch.isdigit())
-
-
 @router.post("/webhook/whatsapp", response_model=WebhookActionResult)
 async def receive_whatsapp_webhook(
     request: Request,
@@ -36,7 +33,6 @@ async def receive_whatsapp_webhook(
 ) -> WebhookActionResult:
     payload: dict[str, Any] = await request.json()
 
-    # Extract message from Meta Cloud API webhook envelope
     sender = ""
     text_body = ""
     try:
@@ -45,11 +41,10 @@ async def receive_whatsapp_webhook(
         value = changes[0].get("value", {}) if changes else {}
         messages = value.get("messages", [])
         if not messages:
-            # Delivery/read status callbacks have no "messages" array
             return WebhookActionResult(
                 status="ignored",
                 reply="No incoming user message in payload.",
-                remaining_meals=get_remaining_meals(session),
+                remaining_meals=0,
             )
         msg = messages[0]
         sender = str(msg.get("from", ""))
@@ -71,35 +66,18 @@ async def receive_whatsapp_webhook(
         return WebhookActionResult(
             status="ignored",
             reply="Malformed WhatsApp payload.",
-            remaining_meals=get_remaining_meals(session),
+            remaining_meals=0,
         )
 
     if not text_body.strip():
         return WebhookActionResult(
             status="ignored",
             reply="Unsupported or empty message type.",
-            remaining_meals=get_remaining_meals(session),
+            remaining_meals=0,
         )
 
-    if settings.ALLOWED_PHONE_NUMBER:
-        allowed = _normalize_phone(settings.ALLOWED_PHONE_NUMBER)
-        incoming = _normalize_phone(sender)
-        if allowed and incoming != allowed:
-            logger.warning("Rejected WhatsApp message from unauthorized sender: %s", sender)
-            return WebhookActionResult(
-                status="unauthorized",
-                reply="Unauthorized sender.",
-                remaining_meals=get_remaining_meals(session),
-            )
-
-    if sender:
-        pkg = get_package_config(session)
-        if pkg.whatsapp_phone != sender:
-            pkg.whatsapp_phone = sender
-            session.add(pkg)
-            session.commit()
-
-    result = process_whatsapp_command(session, text_body)
+    user = find_user_by_phone(session, sender)
+    result = process_whatsapp_command(session, user, text_body)
     if sender and result.reply:
         result.whatsapp_sent = await send_whatsapp_message(sender, result.reply)
     return result
@@ -108,7 +86,8 @@ async def receive_whatsapp_webhook(
 @router.post("/api/webhook/simulate", response_model=WebhookActionResult)
 def simulate_whatsapp_message(
     payload: WebhookSimulateRequest,
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> WebhookActionResult:
-    """Local simulator endpoint for testing WhatsApp natural text commands without Meta credentials."""
-    return process_whatsapp_command(session, payload.message)
+    """Local simulator endpoint for testing WhatsApp commands as the logged-in user."""
+    return process_whatsapp_command(session, current_user, payload.message)

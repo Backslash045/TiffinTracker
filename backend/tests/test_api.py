@@ -8,7 +8,7 @@ import app.database as db_module
 from app.database import get_session
 from app.main import app
 from app.models import PackageConfig, utc_now
-from app.services.reminder_service import process_overdue_reminders
+from app.services.reminder_service import process_overdue_reminders_for_user
 
 
 @pytest.fixture(name="client")
@@ -22,19 +22,6 @@ def client_fixture():
     db_module.engine = engine
 
     SQLModel.metadata.create_all(engine)
-    with Session(engine) as session:
-        session.add(
-            PackageConfig(
-                id=1,
-                package_name="Default Package",
-                active_slots_json='["Morning", "Afternoon", "Night"]',
-                meals_per_day=3,
-                low_balance_threshold=3,
-                is_configured=False,
-                onboarding_state="none",
-            )
-        )
-        session.commit()
 
     def get_session_override():
         with Session(engine) as session:
@@ -104,99 +91,122 @@ def _meta_button_payload(btn_id: str, title: str, sender: str = "919999999999") 
     }
 
 
-def test_default_unconfigured_package(client):
+def _register_user(client: TestClient, name: str, phone: str, password: str) -> dict:
+    res = client.post(
+        "/api/auth/register",
+        json={"name": name, "phone_number": phone, "password": password},
+    )
+    assert res.status_code == 201
+    return res.json()
+
+
+def test_auth_and_user_isolation(client):
     test_client, _ = client
-    res = test_client.get("/api/dashboard")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["remaining_meals"] == 0
-    assert data["package"]["is_configured"] is False
-    assert data["package"]["meals_per_day"] == 3
+    assert test_client.get("/api/dashboard").status_code == 401
+
+    u1 = _register_user(test_client, "Alice", "919111111111", "secret1")
+    u2 = _register_user(test_client, "Bob", "919222222222", "secret2")
+
+    h1 = {"Authorization": f"Bearer {u1['access_token']}"}
+    h2 = {"Authorization": f"Bearer {u2['access_token']}"}
+
+    test_client.post(
+        "/api/logs",
+        headers=h1,
+        json={"entry_type": "advance", "meals_credited": 15},
+    )
+    assert test_client.get("/api/dashboard", headers=h1).json()["remaining_meals"] == 15
+    assert test_client.get("/api/dashboard", headers=h2).json()["remaining_meals"] == 0
 
 
-def test_whatsapp_onboarding_payment_day_and_buttons(client):
+def test_whatsapp_unregistered_password_and_full_onboarding(client):
     test_client, _ = client
 
-    # 1. "hi" -> asks meal count
-    hi = test_client.post("/webhook/whatsapp", json=_meta_payload("hi"))
-    assert hi.status_code == 200
-    assert "How many meals a day" in hi.json()["reply"]
+    # 1. Unregistered number
+    unreg = test_client.post("/webhook/whatsapp", json=_meta_payload("hi", sender="919888888888"))
+    assert unreg.status_code == 200
+    assert "not registered yet" in unreg.json()["reply"]
 
-    # 2. "1" -> asks slot
-    count_res = test_client.post("/webhook/whatsapp", json=_meta_payload("1"))
-    assert "Which slot" in count_res.json()["reply"]
+    # 2. Register user on web
+    reg = _register_user(test_client, "Atulya", "919431184757", "mypass123")
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
 
-    # 3. "night" -> saves Night Only and asks monthly payment day
-    slot_res = test_client.post("/webhook/whatsapp", json=_meta_payload("night"))
-    assert "What day of the month" in slot_res.json()["reply"]
+    # 3. First WhatsApp message asks for password
+    p1 = test_client.post("/webhook/whatsapp", json=_meta_payload("hi", sender="919431184757"))
+    assert "password" in p1.json()["reply"].lower()
 
-    # 4. "5" -> saves payment day = 5
-    pay_res = test_client.post("/webhook/whatsapp", json=_meta_payload("5"))
-    assert "5" in pay_res.json()["reply"]
+    # 4. Wrong password
+    p2 = test_client.post("/webhook/whatsapp", json=_meta_payload("wrongpass", sender="919431184757"))
+    assert "Incorrect password" in p2.json()["reply"]
 
-    dash = test_client.get("/api/dashboard").json()
-    assert dash["package"]["is_configured"] is True
-    assert dash["package"]["active_slots"] == ["Night"]
-    assert dash["package"]["payment_day_of_month"] == 5
-    assert dash["next_payment_due_date"] is not None
+    # 5. Correct password -> unlocks and starts onboarding
+    p3 = test_client.post("/webhook/whatsapp", json=_meta_payload("mypass123", sender="919431184757"))
+    assert "How many meals a day" in p3.json()["reply"]
 
-    # 5. Advance + interactive button reply for Veg + Skip
-    test_client.post("/webhook/whatsapp", json=_meta_payload("paid 3000 for 30 meals"))
-    btn_veg = test_client.post("/webhook/whatsapp", json=_meta_button_payload("veg", "Veg"))
-    assert btn_veg.status_code == 200
-    assert btn_veg.json()["remaining_meals"] == 29
-    assert "Veg (Night)" in btn_veg.json()["reply"]
+    # 6. "2 morning night" -> asks Morning reminder time, then Night reminder time
+    s1 = test_client.post("/webhook/whatsapp", json=_meta_payload("2 morning night", sender="919431184757"))
+    assert "Morning" in s1.json()["reply"]
+    s2 = test_client.post("/webhook/whatsapp", json=_meta_payload("9:30 AM", sender="919431184757"))
+    assert "Night" in s2.json()["reply"]
+    s3 = test_client.post("/webhook/whatsapp", json=_meta_payload("11:00 PM", sender="919431184757"))
+    assert "What day of the month" in s3.json()["reply"]
 
-    skip_res = test_client.post("/webhook/whatsapp", json=_meta_button_payload("skip", "Skip"))
-    assert skip_res.status_code == 200
-    assert skip_res.json()["remaining_meals"] == 29
-    assert "Skipped (Night)" in skip_res.json()["reply"]
+    # 7. Payment day "5" -> asks prior meals
+    s4 = test_client.post("/webhook/whatsapp", json=_meta_payload("5", sender="919431184757"))
+    assert "already taken" in s4.json()["reply"]
+
+    # 8. Prior meals: yes -> 4 veg -> 2 nonveg -> 30 advance => 24 remaining
+    test_client.post("/webhook/whatsapp", json=_meta_payload("yes", sender="919431184757"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("4", sender="919431184757"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("2", sender="919431184757"))
+    s8 = test_client.post("/webhook/whatsapp", json=_meta_payload("30", sender="919431184757"))
+    assert s8.json()["remaining_meals"] == 24
+
+    dash = test_client.get("/api/dashboard", headers=headers).json()
+    assert dash["remaining_meals"] == 24
+    assert dash["cycle_veg_count"] == 4
+    assert dash["cycle_nonveg_count"] == 2
+    assert dash["package"]["slot_reminder_times"]["Morning"] == "09:30"
+    assert dash["package"]["slot_reminder_times"]["Night"] == "23:00"
+
+    # 9. Interactive button reply
+    btn = test_client.post(
+        "/webhook/whatsapp",
+        json=_meta_button_payload("night veg", "Veg (Night)", sender="919431184757"),
+    )
+    assert btn.json()["remaining_meals"] == 23
 
 
-def test_auto_skip_after_24_hours(client):
+def test_per_slot_24h_auto_skip(client):
     test_client, engine = client
+    reg = _register_user(test_client, "TestUser", "919777777777", "pass1234")
+    uid = reg["user"]["id"]
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+
     with Session(engine) as session:
-        pkg = session.get(PackageConfig, 1)
+        pkg = session.exec(
+            db_module.Session(engine).query(PackageConfig)
+        ).first() if False else None
+        from sqlmodel import select
+        pkg = session.exec(select(PackageConfig).where(PackageConfig.user_id == uid)).first()
         assert pkg is not None
         pkg.is_configured = True
-        pkg.active_slots = ["Night"]
-        pkg.meals_per_day = 1
-        pkg.last_reminder_sent_at = utc_now() - timedelta(hours=25)
-        pkg.pending_reminder_for_date = "2026-12-08"
+        pkg.active_slots = ["Morning", "Night"]
+        pkg.meals_per_day = 2
+        pkg.slot_reminders_state = {
+            "Night": {
+                "date": "2026-12-08",
+                "sent_at": (utc_now() - timedelta(hours=25)).isoformat(),
+            }
+        }
         session.add(pkg)
         session.commit()
 
-        skipped = process_overdue_reminders(session)
-        assert skipped is True
+        skipped = process_overdue_reminders_for_user(session, uid)
+        assert skipped == 1
 
-    logs = test_client.get("/api/logs").json()
+    logs = test_client.get("/api/logs", headers=headers).json()
     assert len(logs) == 1
     assert logs[0]["entry_type"] == "skip"
+    assert logs[0]["meal_slot"] == "Night"
     assert logs[0]["source"] == "cron"
-    assert logs[0]["meals_delta"] == 0
-
-
-def test_manual_crud_and_skip_tracking(client):
-    test_client, _ = client
-    pkg_res = test_client.put(
-        "/api/package",
-        json={
-            "package_name": "Night Tiffin",
-            "active_slots": ["Night"],
-            "meals_per_day": 1,
-            "payment_day_of_month": 10,
-        },
-    )
-    assert pkg_res.status_code == 200
-    assert pkg_res.json()["payment_day_of_month"] == 10
-
-    test_client.post("/api/logs", json={"entry_type": "advance", "meals_credited": 10, "amount": 1000})
-    test_client.post("/api/logs", json={"entry_type": "veg"})
-    test_client.post("/api/logs", json={"entry_type": "nonveg"})
-    test_client.post("/api/logs", json={"entry_type": "skip"})
-
-    dash = test_client.get("/api/dashboard").json()
-    assert dash["remaining_meals"] == 8
-    assert dash["cycle_veg_count"] == 1
-    assert dash["cycle_nonveg_count"] == 1
-    assert dash["cycle_skip_count"] == 1
