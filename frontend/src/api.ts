@@ -98,8 +98,6 @@ export const api = {
     meals_per_day?: number;
     low_balance_threshold?: number;
     payment_day_of_month?: number | null;
-    veg_price?: number | null;
-    nonveg_price?: number | null;
   }) =>
     request<PackageConfig>("/api/package", {
       method: "PUT",

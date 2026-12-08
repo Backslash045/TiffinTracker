@@ -169,16 +169,9 @@ export function OverviewCards({
               </div>
             ) : null}
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Total: {totalMeals} {totalMeals === 1 ? "tiffin" : "tiffins"}
-            </span>
-            {counterScope === "cycle" && summary.cycle_spend !== null && (
-              <span className="font-medium text-slate-700 dark:text-slate-300">
-                Est. ₹{summary.cycle_spend.toLocaleString()}
-              </span>
-            )}
-          </div>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            Total: {totalMeals} {totalMeals === 1 ? "tiffin" : "tiffins"}
+          </p>
         </div>
       </div>
 

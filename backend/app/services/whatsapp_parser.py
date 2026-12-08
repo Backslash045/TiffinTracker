@@ -302,15 +302,10 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             if summary.next_payment_due_date is not None
             else ""
         )
-        spend_line = (
-            f" | Spend: ₹{summary.cycle_spend:g}"
-            if summary.cycle_spend is not None
-            else ""
-        )
         reply = (
             f"📊 *TiffinTrack Status*\n"
             f"• Meals remaining: *{summary.remaining_meals}* (~{summary.estimated_days_left} days)\n"
-            f"• Current cycle: {summary.cycle_veg_count} Veg | {summary.cycle_nonveg_count} Non-Veg | {summary.cycle_skip_count} Skipped{spend_line}\n"
+            f"• Current cycle: {summary.cycle_veg_count} Veg | {summary.cycle_nonveg_count} Non-Veg | {summary.cycle_skip_count} Skipped\n"
             f"• Package: {summary.package.package_name} ({', '.join(summary.package.active_slots)})"
             f"{due_line}"
             f"{_low_balance_suffix(summary.remaining_meals, pkg.low_balance_threshold)}"

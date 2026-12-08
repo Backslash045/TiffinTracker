@@ -176,7 +176,7 @@ def test_auto_skip_after_24_hours(client):
     assert logs[0]["meals_delta"] == 0
 
 
-def test_manual_crud_and_cycle_spend(client):
+def test_manual_crud_and_skip_tracking(client):
     test_client, _ = client
     pkg_res = test_client.put(
         "/api/package",
@@ -185,8 +185,6 @@ def test_manual_crud_and_cycle_spend(client):
             "active_slots": ["Night"],
             "meals_per_day": 1,
             "payment_day_of_month": 10,
-            "veg_price": 80,
-            "nonveg_price": 120,
         },
     )
     assert pkg_res.status_code == 200
@@ -202,4 +200,3 @@ def test_manual_crud_and_cycle_spend(client):
     assert dash["cycle_veg_count"] == 1
     assert dash["cycle_nonveg_count"] == 1
     assert dash["cycle_skip_count"] == 1
-    assert dash["cycle_spend"] == 200.0

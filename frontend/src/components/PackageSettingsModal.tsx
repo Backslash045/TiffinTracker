@@ -11,8 +11,6 @@ interface PackageSettingsModalProps {
     meals_per_day: number;
     low_balance_threshold: number;
     payment_day_of_month?: number | null;
-    veg_price?: number | null;
-    nonveg_price?: number | null;
   }) => Promise<void>;
 }
 
@@ -25,10 +23,6 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
   const [threshold, setThreshold] = useState(pkg.low_balance_threshold);
   const [paymentDay, setPaymentDay] = useState(
     pkg.payment_day_of_month ? String(pkg.payment_day_of_month) : ""
-  );
-  const [vegPrice, setVegPrice] = useState(pkg.veg_price !== null ? String(pkg.veg_price) : "");
-  const [nonVegPrice, setNonVegPrice] = useState(
-    pkg.nonveg_price !== null ? String(pkg.nonveg_price) : ""
   );
   const [saving, setSaving] = useState(false);
 
@@ -52,8 +46,6 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
         meals_per_day: mealsPerDay,
         low_balance_threshold: threshold,
         payment_day_of_month: parsedDay && parsedDay >= 1 && parsedDay <= 31 ? parsedDay : undefined,
-        veg_price: vegPrice.trim() ? parseFloat(vegPrice) : undefined,
-        nonveg_price: nonVegPrice.trim() ? parseFloat(nonVegPrice) : undefined,
       });
       onClose();
     } finally {
@@ -156,38 +148,6 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
                 value={paymentDay}
                 onChange={(e) => setPaymentDay(e.target.value)}
                 placeholder="e.g. 5"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Veg Price (₹, optional)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                value={vegPrice}
-                onChange={(e) => setVegPrice(e.target.value)}
-                placeholder="e.g. 90"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Non-Veg Price (₹, optional)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                value={nonVegPrice}
-                onChange={(e) => setNonVegPrice(e.target.value)}
-                placeholder="e.g. 120"
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>

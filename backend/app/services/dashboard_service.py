@@ -34,8 +34,6 @@ def to_package_read(pkg: PackageConfig) -> PackageConfigRead:
         meals_per_day=pkg.meals_per_day,
         low_balance_threshold=pkg.low_balance_threshold,
         payment_day_of_month=pkg.payment_day_of_month,
-        veg_price=pkg.veg_price,
-        nonveg_price=pkg.nonveg_price,
         is_configured=pkg.is_configured,
         updated_at=pkg.updated_at,
     )
@@ -98,12 +96,6 @@ def get_dashboard_summary(session: Session) -> DashboardSummary:
     cycle_nonveg = _count_type(session, "nonveg", since)
     cycle_skip = _count_type(session, "skip", since)
 
-    cycle_spend: Optional[float] = None
-    if pkg.veg_price is not None or pkg.nonveg_price is not None:
-        v_price = pkg.veg_price or 0.0
-        nv_price = pkg.nonveg_price if pkg.nonveg_price is not None else v_price
-        cycle_spend = round(cycle_veg * v_price + cycle_nonveg * nv_price, 2)
-
     meals_per_day = max(pkg.meals_per_day, 1)
     estimated_days = round(remaining_meals / meals_per_day, 1) if remaining_meals > 0 else 0.0
     next_due_str, days_until_payment = compute_next_payment_due(pkg.payment_day_of_month)
@@ -128,7 +120,6 @@ def get_dashboard_summary(session: Session) -> DashboardSummary:
         cycle_veg_count=cycle_veg,
         cycle_nonveg_count=cycle_nonveg,
         cycle_skip_count=cycle_skip,
-        cycle_spend=cycle_spend,
         all_time_veg_count=all_time_veg,
         all_time_nonveg_count=all_time_nonveg,
         all_time_skip_count=all_time_skip,

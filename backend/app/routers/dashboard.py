@@ -44,10 +44,6 @@ def update_package(
         pkg.low_balance_threshold = payload.low_balance_threshold
     if payload.payment_day_of_month is not None:
         pkg.payment_day_of_month = payload.payment_day_of_month
-    if payload.veg_price is not None:
-        pkg.veg_price = payload.veg_price
-    if payload.nonveg_price is not None:
-        pkg.nonveg_price = payload.nonveg_price
 
     pkg.is_configured = True
     pkg.onboarding_state = "none"

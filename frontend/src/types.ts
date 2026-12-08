@@ -8,8 +8,6 @@ export interface PackageConfig {
   meals_per_day: number;
   low_balance_threshold: number;
   payment_day_of_month: number | null;
-  veg_price: number | null;
-  nonveg_price: number | null;
   is_configured: boolean;
   updated_at: string;
 }
@@ -30,7 +28,6 @@ export interface DashboardSummary {
   cycle_veg_count: number;
   cycle_nonveg_count: number;
   cycle_skip_count: number;
-  cycle_spend: number | null;
   all_time_veg_count: number;
   all_time_nonveg_count: number;
   all_time_skip_count: number;

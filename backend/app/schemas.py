@@ -13,8 +13,6 @@ class PackageConfigRead(BaseModel):
     meals_per_day: int
     low_balance_threshold: int
     payment_day_of_month: Optional[int] = None
-    veg_price: Optional[float] = None
-    nonveg_price: Optional[float] = None
     is_configured: bool
     updated_at: datetime
 
@@ -25,8 +23,6 @@ class PackageConfigUpdate(BaseModel):
     meals_per_day: Optional[int] = Field(default=None, ge=1, le=3)
     low_balance_threshold: Optional[int] = Field(default=None, ge=0, le=50)
     payment_day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
-    veg_price: Optional[float] = Field(default=None, ge=0)
-    nonveg_price: Optional[float] = Field(default=None, ge=0)
 
     @field_validator("active_slots")
     @classmethod
@@ -88,7 +84,6 @@ class DashboardSummary(BaseModel):
     cycle_veg_count: int
     cycle_nonveg_count: int
     cycle_skip_count: int
-    cycle_spend: Optional[float]
     all_time_veg_count: int
     all_time_nonveg_count: int
     all_time_skip_count: int
