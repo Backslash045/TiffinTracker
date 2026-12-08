@@ -20,7 +20,7 @@ def list_logs(
     session: Session = Depends(get_session),
 ) -> list[TiffinLogRead]:
     stmt = select(TiffinLog)
-    if entry_type in {"veg", "nonveg", "advance"}:
+    if entry_type in {"veg", "nonveg", "advance", "skip"}:
         stmt = stmt.where(TiffinLog.entry_type == entry_type)
     if meal_slot in {"Morning", "Afternoon", "Night"}:
         stmt = stmt.where(TiffinLog.meal_slot == meal_slot)
@@ -48,6 +48,9 @@ def create_log(
             )
         meals_delta = payload.meals_credited
         meal_slot = None
+    elif payload.entry_type == "skip":
+        meals_delta = 0
+        meal_slot = infer_meal_slot(payload.meal_slot, pkg.active_slots)
     else:
         meals_delta = -1
         meal_slot = infer_meal_slot(payload.meal_slot, pkg.active_slots)
@@ -62,6 +65,9 @@ def create_log(
         logged_at=payload.logged_at or utc_now(),
     )
     session.add(entry)
+    if payload.entry_type in {"veg", "nonveg", "skip"} and pkg.pending_reminder_for_date:
+        pkg.pending_reminder_for_date = None
+        session.add(pkg)
     session.commit()
     session.refresh(entry)
     return TiffinLogRead.model_validate(entry)
@@ -83,6 +89,12 @@ def update_log(
             entry.meal_slot = None
             if entry.meals_delta < 0:
                 entry.meals_delta = abs(entry.meals_delta)
+        elif entry.entry_type == "skip":
+            entry.meals_delta = 0
+            entry.amount = None
+            if not entry.meal_slot:
+                pkg = get_package_config(session)
+                entry.meal_slot = infer_meal_slot(None, pkg.active_slots)
         else:
             entry.meals_delta = -1
             entry.amount = None

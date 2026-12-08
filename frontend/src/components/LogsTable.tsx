@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Edit2, MessageCircle, Monitor, Trash2, X } from "lucide-react";
+import { Clock, Edit2, MessageCircle, Monitor, Trash2, X } from "lucide-react";
 import type { EntryType, MealSlot, TiffinLog } from "../types";
 
 interface LogsTableProps {
@@ -53,7 +53,12 @@ export function LogsTable({
       await onUpdate(editing.id, {
         entry_type: editType,
         meal_slot: editType === "advance" ? undefined : editSlot,
-        meals_delta: editType === "advance" ? parseInt(editDelta, 10) || 1 : -1,
+        meals_delta:
+          editType === "advance"
+            ? parseInt(editDelta, 10) || 1
+            : editType === "skip"
+            ? 0
+            : -1,
         amount: editType === "advance" && editAmount ? parseFloat(editAmount) : null,
         notes: editNotes.trim() || null,
       });
@@ -84,7 +89,7 @@ export function LogsTable({
         </div>
 
         <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
-          {(["all", "veg", "nonveg", "advance"] as const).map((t) => (
+          {(["all", "veg", "nonveg", "skip", "advance"] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -163,6 +168,12 @@ export function LogsTable({
                         Advance {log.amount !== null ? `(₹${log.amount})` : ""}
                       </span>
                     )}
+                    {log.entry_type === "skip" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                        Skipped
+                      </span>
+                    )}
                   </td>
 
                   <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-semibold">
@@ -186,6 +197,11 @@ export function LogsTable({
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                         <MessageCircle className="h-3.5 w-3.5" />
                         WhatsApp
+                      </span>
+                    ) : log.source === "cron" ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                        <Clock className="h-3.5 w-3.5" />
+                        Auto (24h)
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-slate-400">
@@ -248,6 +264,7 @@ export function LogsTable({
                 >
                   <option value="veg">Veg</option>
                   <option value="nonveg">Non-Veg</option>
+                  <option value="skip">Skipped</option>
                   <option value="advance">Advance Payment</option>
                 </select>
               </div>

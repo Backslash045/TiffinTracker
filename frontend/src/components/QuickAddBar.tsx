@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Drumstick, Leaf, Plus, Wallet, X } from "lucide-react";
+import { Drumstick, Leaf, Plus, SkipForward, Wallet, X } from "lucide-react";
 import type { MealSlot, PackageConfig } from "../types";
 
 interface QuickAddBarProps {
   pkg: PackageConfig;
   busy: boolean;
-  onLogMeal: (type: "veg" | "nonveg", slot: MealSlot) => Promise<void>;
+  onLogMeal: (type: "veg" | "nonveg" | "skip", slot: MealSlot) => Promise<void>;
   onLogAdvance: (amount: number | undefined, meals: number, notes: string) => Promise<void>;
 }
 
@@ -87,6 +87,16 @@ export function QuickAddBar({ pkg, busy, onLogMeal, onLogAdvance }: QuickAddBarP
           >
             <Drumstick className="h-4 w-4" />
             + Non-Veg ({selectedSlot})
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onLogMeal("skip", selectedSlot)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <SkipForward className="h-4 w-4" />
+            Skip
           </button>
 
           <button

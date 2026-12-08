@@ -6,7 +6,7 @@ from sqlmodel import Session
 from app.config import settings
 from app.database import get_session
 from app.schemas import WebhookActionResult, WebhookSimulateRequest
-from app.services.dashboard_service import get_remaining_meals
+from app.services.dashboard_service import get_package_config, get_remaining_meals
 from app.services.whatsapp_client import send_whatsapp_message
 from app.services.whatsapp_parser import process_whatsapp_command
 
@@ -53,10 +53,19 @@ async def receive_whatsapp_webhook(
             )
         msg = messages[0]
         sender = str(msg.get("from", ""))
-        if msg.get("type") == "text":
+        msg_type = msg.get("type")
+        if msg_type == "text":
             text_body = str(msg.get("text", {}).get("body", ""))
-        elif msg.get("type") == "button":
+        elif msg_type == "button":
             text_body = str(msg.get("button", {}).get("text", ""))
+        elif msg_type == "interactive":
+            interactive = msg.get("interactive", {})
+            if interactive.get("type") == "button_reply":
+                btn_reply = interactive.get("button_reply", {})
+                text_body = str(btn_reply.get("id") or btn_reply.get("title") or "")
+            elif interactive.get("type") == "list_reply":
+                list_reply = interactive.get("list_reply", {})
+                text_body = str(list_reply.get("id") or list_reply.get("title") or "")
     except (IndexError, KeyError, TypeError) as exc:
         logger.warning("Malformed WhatsApp payload: %s", exc)
         return WebhookActionResult(
@@ -82,6 +91,13 @@ async def receive_whatsapp_webhook(
                 reply="Unauthorized sender.",
                 remaining_meals=get_remaining_meals(session),
             )
+
+    if sender:
+        pkg = get_package_config(session)
+        if pkg.whatsapp_phone != sender:
+            pkg.whatsapp_phone = sender
+            session.add(pkg)
+            session.commit()
 
     result = process_whatsapp_command(session, text_body)
     if sender and result.reply:

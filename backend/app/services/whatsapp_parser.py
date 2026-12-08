@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 from app.models import PackageConfig, TiffinLog, utc_now
 from app.schemas import TiffinLogRead, WebhookActionResult
 from app.services.dashboard_service import (
+    compute_next_payment_due,
     get_dashboard_summary,
     get_package_config,
     get_remaining_meals,
@@ -85,18 +86,23 @@ def _build_package_name(slots: list[str]) -> str:
     return " & ".join(slots)
 
 
-def _apply_package_config(session: Session, pkg: PackageConfig, slots: list[str]) -> str:
+def _save_slots_and_ask_payment_day(
+    session: Session,
+    pkg: PackageConfig,
+    slots: list[str],
+) -> str:
     pkg.active_slots = slots
     pkg.meals_per_day = len(slots)
     pkg.package_name = _build_package_name(slots)
     pkg.is_configured = True
-    pkg.onboarding_state = "none"
+    pkg.onboarding_state = "awaiting_payment_day"
     pkg.updated_at = utc_now()
     session.add(pkg)
     session.commit()
     return (
-        f"✅ Package saved: *{pkg.package_name}* ({pkg.meals_per_day} meal(s)/day: {', '.join(slots)}).\n"
-        "You can now text `veg`, `nonveg`, `paid 3000 for 30 meals`, `status`, or `undo`."
+        f"✅ Package saved: *{pkg.package_name}* ({pkg.meals_per_day} meal(s)/day: {', '.join(slots)}).\n\n"
+        "📅 *One last question:* What day of the month is your tiffin payment due?\n"
+        "Reply with a day (`1`–`31`, e.g. `5`), or `skip`."
     )
 
 
@@ -108,6 +114,17 @@ def _low_balance_suffix(remaining: int, threshold: int) -> str:
     return ""
 
 
+def _payment_due_suffix(payment_day: Optional[int]) -> str:
+    due_str, days_left = compute_next_payment_due(payment_day)
+    if due_str is None or days_left is None:
+        return ""
+    if days_left == 0:
+        return "\n📅 Payment reminder: Your monthly tiffin payment is due *today*!"
+    if days_left <= 2:
+        return f"\n📅 Payment reminder: Due in {days_left} day(s) ({due_str})."
+    return ""
+
+
 def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionResult:
     text = raw_text.strip()
     lower = text.lower()
@@ -115,7 +132,9 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
 
     # 0. Interactive Package Onboarding / Setup
     if lower in {"setup", "package", "change package", "reconfigure"} or (
-        not pkg.is_configured and pkg.onboarding_state == "none" and lower in {"hi", "hello", "hey", "start"}
+        not pkg.is_configured
+        and pkg.onboarding_state == "none"
+        and lower in {"hi", "hello", "hey", "start"}
     ):
         pkg.onboarding_state = "awaiting_count"
         pkg.updated_at = utc_now()
@@ -145,7 +164,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
         mentioned_slots = _extract_all_slots(lower)
 
         if count == 3:
-            reply = _apply_package_config(session, pkg, list(ALL_SLOTS))
+            reply = _save_slots_and_ask_payment_day(session, pkg, list(ALL_SLOTS))
             return WebhookActionResult(
                 status="ok",
                 reply=reply,
@@ -153,7 +172,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             )
 
         if count in {1, 2} and len(mentioned_slots) == count:
-            reply = _apply_package_config(session, pkg, mentioned_slots)
+            reply = _save_slots_and_ask_payment_day(session, pkg, mentioned_slots)
             return WebhookActionResult(
                 status="ok",
                 reply=reply,
@@ -161,7 +180,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             )
 
         if not count and mentioned_slots:
-            reply = _apply_package_config(session, pkg, mentioned_slots)
+            reply = _save_slots_and_ask_payment_day(session, pkg, mentioned_slots)
             return WebhookActionResult(
                 status="ok",
                 reply=reply,
@@ -204,7 +223,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
 
         mentioned_slots = _extract_all_slots(lower)
         if mentioned_slots:
-            reply = _apply_package_config(session, pkg, mentioned_slots)
+            reply = _save_slots_and_ask_payment_day(session, pkg, mentioned_slots)
             return WebhookActionResult(
                 status="ok",
                 reply=reply,
@@ -217,15 +236,56 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             remaining_meals=get_remaining_meals(session),
         )
 
+    if pkg.onboarding_state == "awaiting_payment_day":
+        if lower in {"cancel", "skip", "none", "no"}:
+            pkg.onboarding_state = "none"
+            pkg.updated_at = utc_now()
+            session.add(pkg)
+            session.commit()
+            return WebhookActionResult(
+                status="ok",
+                reply=(
+                    "✅ Setup complete! You can now text `veg`, `nonveg`, `skip`, "
+                    "`paid 3000 for 30 meals`, `status`, or `undo`."
+                ),
+                remaining_meals=get_remaining_meals(session),
+            )
+
+        day_match = re.search(r"\b(\d{1,2})\b", lower)
+        if day_match:
+            day_val = int(day_match.group(1))
+            if 1 <= day_val <= 31:
+                pkg.payment_day_of_month = day_val
+                pkg.onboarding_state = "none"
+                pkg.updated_at = utc_now()
+                session.add(pkg)
+                session.commit()
+                due_str, _ = compute_next_payment_due(day_val)
+                return WebhookActionResult(
+                    status="ok",
+                    reply=(
+                        f"✅ Monthly payment day set to the *{day_val}* of each month (next due: {due_str}).\n"
+                        "You can now text `veg`, `nonveg`, `skip`, `paid 3000 for 30 meals`, `status`, or `undo`."
+                    ),
+                    remaining_meals=get_remaining_meals(session),
+                )
+
+        return WebhookActionResult(
+            status="ok",
+            reply="Please reply with a day between `1` and `31` (e.g. `5`), or `skip`.",
+            remaining_meals=get_remaining_meals(session),
+        )
+
     # 1. Help command
     if lower in {"help", "?", "commands", "hi", "hello", "hey"}:
         reply = (
             "🍱 *TiffinTrack Commands*\n"
-            "• `veg` / `nonveg` — Log a meal (auto-picks slot from your package)\n"
+            "• `veg` / `nonveg` — Log a meal\n"
+            "• `skip` — Mark today's tiffin as skipped (0 deducted)\n"
             "• `lunch nonveg` / `morning veg` — Log with specific slot\n"
             "• `paid 3000 for 30 meals` — Log advance top-up\n"
-            "• `status` — Check remaining meals & cycle stats\n"
-            "• `setup` — Set how many meals/day you get\n"
+            "• `status` — Check balance, cycle stats & payment due date\n"
+            "• `setup` — Update meals/day & monthly payment date\n"
             "• `undo` — Revert the last logged entry"
         )
         return WebhookActionResult(
@@ -237,11 +297,22 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
     # 2. Status / balance command
     if lower in {"status", "balance", "bal", "left"}:
         summary = get_dashboard_summary(session)
+        due_line = (
+            f"\n• Next payment due: {summary.next_payment_due_date} (in {summary.days_until_payment}d)"
+            if summary.next_payment_due_date is not None
+            else ""
+        )
+        spend_line = (
+            f" | Spend: ₹{summary.cycle_spend:g}"
+            if summary.cycle_spend is not None
+            else ""
+        )
         reply = (
             f"📊 *TiffinTrack Status*\n"
             f"• Meals remaining: *{summary.remaining_meals}* (~{summary.estimated_days_left} days)\n"
-            f"• Current cycle: {summary.cycle_veg_count} Veg | {summary.cycle_nonveg_count} Non-Veg\n"
+            f"• Current cycle: {summary.cycle_veg_count} Veg | {summary.cycle_nonveg_count} Non-Veg | {summary.cycle_skip_count} Skipped{spend_line}\n"
             f"• Package: {summary.package.package_name} ({', '.join(summary.package.active_slots)})"
+            f"{due_line}"
             f"{_low_balance_suffix(summary.remaining_meals, pkg.low_balance_threshold)}"
         )
         return WebhookActionResult(
@@ -261,11 +332,12 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
                 reply="Nothing to undo — your log is empty.",
                 remaining_meals=0,
             )
-        desc = (
-            f"Advance (+{last_entry.meals_delta} meals)"
-            if last_entry.entry_type == "advance"
-            else f"{'Veg' if last_entry.entry_type == 'veg' else 'Non-Veg'} ({last_entry.meal_slot})"
-        )
+        if last_entry.entry_type == "advance":
+            desc = f"Advance (+{last_entry.meals_delta} meals)"
+        elif last_entry.entry_type == "skip":
+            desc = f"Skipped ({last_entry.meal_slot})"
+        else:
+            desc = f"{'Veg' if last_entry.entry_type == 'veg' else 'Non-Veg'} ({last_entry.meal_slot})"
         session.delete(last_entry)
         session.commit()
         remaining = get_remaining_meals(session)
@@ -275,7 +347,34 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             remaining_meals=remaining,
         )
 
-    # 4. Advance payment command
+    # 4. Skip / leave command
+    if re.search(r"\b(?:skip|skipped|off|no\s*tiffin)\b", lower):
+        explicit_slot = _extract_slot(lower)
+        slot = infer_meal_slot(explicit_slot, pkg.active_slots)
+        entry = TiffinLog(
+            entry_type="skip",
+            meal_slot=slot,
+            meals_delta=0,
+            amount=None,
+            notes="Marked skipped via WhatsApp",
+            source="whatsapp",
+            logged_at=utc_now(),
+        )
+        session.add(entry)
+        if pkg.pending_reminder_for_date:
+            pkg.pending_reminder_for_date = None
+            session.add(pkg)
+        session.commit()
+        session.refresh(entry)
+        remaining = get_remaining_meals(session)
+        return WebhookActionResult(
+            status="ok",
+            reply=f"⏭️ Logged: Skipped ({slot}). Meals remaining: {remaining}.",
+            entry=TiffinLogRead.model_validate(entry),
+            remaining_meals=remaining,
+        )
+
+    # 5. Advance payment command
     advance_match = re.search(
         r"\b(?:paid|pay|advance|topup|top-up|credited|credit|add)\b", lower
     )
@@ -319,7 +418,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
                 remaining_meals=remaining,
             )
 
-    # 5. Meal logging ("veg", "nonveg", "non-veg", "nv")
+    # 6. Meal logging ("veg", "nonveg", "non-veg", "nv")
     is_nonveg = bool(re.search(r"\b(?:non[\s\-_]?veg|nv)\b", lower))
     is_veg = bool(re.search(r"\bveg\b", lower)) and not is_nonveg
 
@@ -339,6 +438,9 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
             logged_at=utc_now(),
         )
         session.add(entry)
+        if pkg.pending_reminder_for_date:
+            pkg.pending_reminder_for_date = None
+            session.add(pkg)
         session.commit()
         session.refresh(entry)
         remaining = get_remaining_meals(session)
@@ -350,6 +452,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
         reply = (
             f"Logged: {label} ({slot}). Meals remaining: {remaining}."
             f"{_low_balance_suffix(remaining, pkg.low_balance_threshold)}"
+            f"{_payment_due_suffix(pkg.payment_day_of_month)}"
             f"{setup_tip}"
         )
         return WebhookActionResult(
@@ -362,7 +465,7 @@ def process_whatsapp_command(session: Session, raw_text: str) -> WebhookActionRe
     return WebhookActionResult(
         status="ignored",
         reply=(
-            "Sorry, I didn't understand that. Try `veg`, `nonveg`, `lunch nonveg`, "
+            "Sorry, I didn't understand that. Try `veg`, `nonveg`, `skip`, "
             "`paid 3000 for 30 meals`, `status`, `setup`, or `undo`."
         ),
         remaining_meals=get_remaining_meals(session),

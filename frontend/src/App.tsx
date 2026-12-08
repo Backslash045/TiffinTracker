@@ -66,7 +66,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fetchData]);
 
-  const handleLogMeal = async (type: "veg" | "nonveg", slot: MealSlot) => {
+  const handleLogMeal = async (type: "veg" | "nonveg" | "skip", slot: MealSlot) => {
     setBusy(true);
     try {
       await api.createLog({ entry_type: type, meal_slot: slot });
@@ -123,6 +123,9 @@ export default function App() {
     active_slots: MealSlot[];
     meals_per_day: number;
     low_balance_threshold: number;
+    payment_day_of_month?: number | null;
+    veg_price?: number | null;
+    nonveg_price?: number | null;
   }) => {
     await api.updatePackage(payload);
     await fetchData();

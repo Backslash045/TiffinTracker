@@ -18,6 +18,7 @@ const SAMPLE_COMMANDS = [
   "paid 3000 for 30 meals",
   "veg",
   "nonveg",
+  "skip",
   "status",
   "undo",
 ];

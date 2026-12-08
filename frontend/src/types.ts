@@ -1,5 +1,5 @@
 export type MealSlot = "Morning" | "Afternoon" | "Night";
-export type EntryType = "veg" | "nonveg" | "advance";
+export type EntryType = "veg" | "nonveg" | "advance" | "skip";
 export type LogScope = "all" | "cycle";
 
 export interface PackageConfig {
@@ -7,6 +7,9 @@ export interface PackageConfig {
   active_slots: MealSlot[];
   meals_per_day: number;
   low_balance_threshold: number;
+  payment_day_of_month: number | null;
+  veg_price: number | null;
+  nonveg_price: number | null;
   is_configured: boolean;
   updated_at: string;
 }
@@ -26,8 +29,13 @@ export interface DashboardSummary {
   estimated_days_left: number;
   cycle_veg_count: number;
   cycle_nonveg_count: number;
+  cycle_skip_count: number;
+  cycle_spend: number | null;
   all_time_veg_count: number;
   all_time_nonveg_count: number;
+  all_time_skip_count: number;
+  next_payment_due_date: string | null;
+  days_until_payment: number | null;
   last_advance: LastAdvanceInfo | null;
   package: PackageConfig;
 }
@@ -39,7 +47,7 @@ export interface TiffinLog {
   meals_delta: number;
   amount: number | null;
   notes: string | null;
-  source: "web" | "whatsapp";
+  source: "web" | "whatsapp" | "cron";
   logged_at: string;
   created_at: string;
 }

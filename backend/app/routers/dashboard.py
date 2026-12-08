@@ -8,12 +8,14 @@ from app.services.dashboard_service import (
     get_package_config,
     to_package_read,
 )
+from app.services.reminder_service import process_overdue_reminders
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
 
 @router.get("/dashboard", response_model=DashboardSummary)
 def read_dashboard(session: Session = Depends(get_session)) -> DashboardSummary:
+    process_overdue_reminders(session)
     return get_dashboard_summary(session)
 
 
@@ -40,6 +42,12 @@ def update_package(
         pkg.meals_per_day = payload.meals_per_day
     if payload.low_balance_threshold is not None:
         pkg.low_balance_threshold = payload.low_balance_threshold
+    if payload.payment_day_of_month is not None:
+        pkg.payment_day_of_month = payload.payment_day_of_month
+    if payload.veg_price is not None:
+        pkg.veg_price = payload.veg_price
+    if payload.nonveg_price is not None:
+        pkg.nonveg_price = payload.nonveg_price
 
     pkg.is_configured = True
     pkg.onboarding_state = "none"

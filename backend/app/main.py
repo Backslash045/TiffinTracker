@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_db
-from app.routers import dashboard, logs, webhook
+from app.routers import cron, dashboard, logs, webhook
 
 
 @asynccontextmanager
@@ -30,6 +30,7 @@ app.add_middleware(
 app.include_router(dashboard.router)
 app.include_router(logs.router)
 app.include_router(webhook.router)
+app.include_router(cron.router)
 
 
 @app.get("/health")

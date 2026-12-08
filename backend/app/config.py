@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     PHONE_NUMBER_ID: str = ""
     VERIFY_TOKEN: str = "tiffintrack_verify_token"
     ALLOWED_PHONE_NUMBER: str = ""
+    CRON_SECRET: str = ""
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILES or ".env",

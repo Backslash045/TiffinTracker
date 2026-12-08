@@ -10,6 +10,9 @@ interface PackageSettingsModalProps {
     active_slots: MealSlot[];
     meals_per_day: number;
     low_balance_threshold: number;
+    payment_day_of_month?: number | null;
+    veg_price?: number | null;
+    nonveg_price?: number | null;
   }) => Promise<void>;
 }
 
@@ -20,12 +23,19 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
   const [slots, setSlots] = useState<MealSlot[]>(pkg.active_slots);
   const [mealsPerDay, setMealsPerDay] = useState(pkg.meals_per_day);
   const [threshold, setThreshold] = useState(pkg.low_balance_threshold);
+  const [paymentDay, setPaymentDay] = useState(
+    pkg.payment_day_of_month ? String(pkg.payment_day_of_month) : ""
+  );
+  const [vegPrice, setVegPrice] = useState(pkg.veg_price !== null ? String(pkg.veg_price) : "");
+  const [nonVegPrice, setNonVegPrice] = useState(
+    pkg.nonveg_price !== null ? String(pkg.nonveg_price) : ""
+  );
   const [saving, setSaving] = useState(false);
 
   const toggleSlot = (slot: MealSlot) => {
     setSlots((prev) => {
       const next = prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot];
-      if (next.length === 0) return prev; // Keep at least 1 slot
+      if (next.length === 0) return prev;
       setMealsPerDay(next.length);
       return ALL_SLOTS.filter((s) => next.includes(s));
     });
@@ -35,11 +45,15 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
     e.preventDefault();
     setSaving(true);
     try {
+      const parsedDay = paymentDay.trim() ? parseInt(paymentDay, 10) : undefined;
       await onSave({
         package_name: name.trim() || "Custom Tiffin Package",
         active_slots: slots,
         meals_per_day: mealsPerDay,
         low_balance_threshold: threshold,
+        payment_day_of_month: parsedDay && parsedDay >= 1 && parsedDay <= 31 ? parsedDay : undefined,
+        veg_price: vegPrice.trim() ? parseFloat(vegPrice) : undefined,
+        nonveg_price: nonVegPrice.trim() ? parseFloat(nonVegPrice) : undefined,
       });
       onClose();
     } finally {
@@ -100,12 +114,9 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-              If only 1 slot is active, WhatsApp commands like &ldquo;veg&rdquo; automatically log to it.
-            </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                 Meals / Day
@@ -122,7 +133,7 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
 
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Low Balance Alert (≤)
+                Low Alert (≤)
               </label>
               <input
                 type="number"
@@ -130,6 +141,53 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
                 max={50}
                 value={threshold}
                 onChange={(e) => setThreshold(Number(e.target.value))}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Pay Day (1-31)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={paymentDay}
+                onChange={(e) => setPaymentDay(e.target.value)}
+                placeholder="e.g. 5"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Veg Price (₹, optional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={vegPrice}
+                onChange={(e) => setVegPrice(e.target.value)}
+                placeholder="e.g. 90"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Non-Veg Price (₹, optional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={nonVegPrice}
+                onChange={(e) => setNonVegPrice(e.target.value)}
+                placeholder="e.g. 120"
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>

@@ -1,4 +1,4 @@
-import { AlertTriangle, Calendar, IndianRupee, Utensils, Wallet } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, IndianRupee, Utensils, Wallet } from "lucide-react";
 import type { DashboardSummary, LogScope } from "../types";
 
 interface OverviewCardsProps {
@@ -16,6 +16,8 @@ export function OverviewCards({
     counterScope === "cycle" ? summary.cycle_veg_count : summary.all_time_veg_count;
   const nonVegCount =
     counterScope === "cycle" ? summary.cycle_nonveg_count : summary.all_time_nonveg_count;
+  const skipCount =
+    counterScope === "cycle" ? summary.cycle_skip_count : summary.all_time_skip_count;
   const totalMeals = vegCount + nonVegCount;
   const vegPct = totalMeals > 0 ? Math.round((vegCount / totalMeals) * 100) : 0;
 
@@ -126,7 +128,7 @@ export function OverviewCards({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-4">
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
           <div className="rounded-xl bg-emerald-50/70 p-3 dark:bg-emerald-950/30">
             <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -141,6 +143,14 @@ export function OverviewCards({
               Non-Veg
             </div>
             <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{nonVegCount}</p>
+          </div>
+
+          <div className="rounded-xl bg-slate-100/80 p-3 dark:bg-slate-800/60">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+              <span className="h-2 w-2 rounded-full bg-slate-400" />
+              Skipped
+            </div>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{skipCount}</p>
           </div>
         </div>
 
@@ -159,17 +169,24 @@ export function OverviewCards({
               </div>
             ) : null}
           </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            Total: {totalMeals} {totalMeals === 1 ? "tiffin" : "tiffins"}
-          </p>
+          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Total: {totalMeals} {totalMeals === 1 ? "tiffin" : "tiffins"}
+            </span>
+            {counterScope === "cycle" && summary.cycle_spend !== null && (
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Est. ₹{summary.cycle_spend.toLocaleString()}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 3. Last Advance Payment Card */}
+      {/* 3. Last Advance Payment & Next Due Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-start justify-between">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Last Advance Payment
+            Advance & Billing
           </p>
           <div className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
             <Wallet className="h-5 w-5" />
@@ -177,7 +194,7 @@ export function OverviewCards({
         </div>
 
         {summary.last_advance ? (
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3 space-y-2">
             <div className="flex items-baseline justify-between">
               <span className="inline-flex items-center text-2xl font-bold text-slate-900 dark:text-white">
                 {summary.last_advance.amount !== null ? (
@@ -196,26 +213,44 @@ export function OverviewCards({
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Calendar className="h-3.5 w-3.5" />
-              <span>{formatDate(summary.last_advance.logged_at)}</span>
+              <span>Paid {formatDate(summary.last_advance.logged_at)}</span>
             </div>
 
-            {summary.last_advance.notes && (
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                {summary.last_advance.notes}
-              </p>
+            {summary.next_payment_due_date && summary.days_until_payment !== null && (
+              <div
+                className={`flex items-center gap-1.5 text-xs font-medium ${
+                  summary.days_until_payment <= 2
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>
+                  Next due: {formatDate(summary.next_payment_due_date)} (
+                  {summary.days_until_payment === 0
+                    ? "Today"
+                    : `in ${summary.days_until_payment}d`}
+                  )
+                </span>
+              </div>
             )}
           </div>
         ) : (
-          <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-center dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              No advance payments logged yet.
-            </p>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              Click <strong>+ Add Advance</strong> below or text{" "}
-              <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800">
-                paid 3000 for 30 meals
-              </code>
-            </p>
+          <div className="mt-4 space-y-2">
+            <div className="rounded-xl border border-dashed border-slate-200 p-3 text-center dark:border-slate-800">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No advance payments logged yet.
+              </p>
+            </div>
+            {summary.next_payment_due_date && summary.days_until_payment !== null && (
+              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                <Clock className="h-3.5 w-3.5" />
+                <span>
+                  Next due: {formatDate(summary.next_payment_due_date)} (in{" "}
+                  {summary.days_until_payment}d)
+                </span>
+              </div>
+            )}
           </div>
         )}
       </div>

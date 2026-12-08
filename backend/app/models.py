@@ -14,8 +14,14 @@ class PackageConfig(SQLModel, table=True):
     active_slots_json: str = Field(default='["Morning", "Afternoon", "Night"]')
     meals_per_day: int = Field(default=3)
     low_balance_threshold: int = Field(default=3)
+    payment_day_of_month: Optional[int] = Field(default=None)
+    veg_price: Optional[float] = Field(default=None)
+    nonveg_price: Optional[float] = Field(default=None)
+    whatsapp_phone: Optional[str] = Field(default=None)
+    last_reminder_sent_at: Optional[datetime] = Field(default=None)
+    pending_reminder_for_date: Optional[str] = Field(default=None)
     is_configured: bool = Field(default=False)
-    onboarding_state: str = Field(default="none")  # "none" | "awaiting_count" | "awaiting_slots"
+    onboarding_state: str = Field(default="none")  # "none" | "awaiting_count" | "awaiting_slots" | "awaiting_payment_day"
     updated_at: datetime = Field(default_factory=utc_now)
 
     @property
@@ -33,11 +39,11 @@ class PackageConfig(SQLModel, table=True):
 
 class TiffinLog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    entry_type: str = Field(index=True)  # "veg" | "nonveg" | "advance"
+    entry_type: str = Field(index=True)  # "veg" | "nonveg" | "advance" | "skip"
     meal_slot: Optional[str] = Field(default=None, index=True)  # "Morning" | "Afternoon" | "Night" | None
-    meals_delta: int  # -1 for meal, +N for advance
+    meals_delta: int  # -1 for meal, +N for advance, 0 for skip
     amount: Optional[float] = Field(default=None)
     notes: Optional[str] = Field(default=None)
-    source: str = Field(default="web")  # "web" | "whatsapp"
+    source: str = Field(default="web")  # "web" | "whatsapp" | "cron"
     logged_at: datetime = Field(default_factory=utc_now, index=True)
     created_at: datetime = Field(default_factory=utc_now)
