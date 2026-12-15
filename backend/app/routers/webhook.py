@@ -79,7 +79,9 @@ async def receive_whatsapp_webhook(
     user = find_user_by_phone(session, sender)
     result = process_whatsapp_command(session, user, text_body)
     if sender and result.reply:
-        result.whatsapp_sent = await send_whatsapp_message(sender, result.reply)
+        sent, err = await send_whatsapp_message(sender, result.reply)
+        result.whatsapp_sent = sent
+        result.whatsapp_error = err
     return result
 
 

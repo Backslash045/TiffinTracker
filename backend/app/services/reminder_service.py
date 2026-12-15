@@ -148,7 +148,7 @@ async def run_daily_reminder_job(session: Session, now: Optional[datetime] = Non
                 f"Did you have your *{slot}* tiffin today? Tap an option below "
                 f"(unanswered messages auto-mark as Skipped after 24h):"
             )
-            sent = await send_whatsapp_buttons(
+            sent, _ = await send_whatsapp_buttons(
                 user.phone_number,
                 body,
                 [

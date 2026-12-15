@@ -131,5 +131,6 @@ class WebhookActionResult(BaseModel):
     status: str
     reply: str
     whatsapp_sent: bool = False
+    whatsapp_error: Optional[str] = None
     entry: Optional[TiffinLogRead] = None
     remaining_meals: int
