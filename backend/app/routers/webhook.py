@@ -1,6 +1,6 @@
 import logging
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlmodel import Session
 from app.config import settings
@@ -27,12 +27,10 @@ def verify_whatsapp_webhook(
 
 
 @router.post("/webhook/whatsapp", response_model=WebhookActionResult)
-async def receive_whatsapp_webhook(
-    request: Request,
+def receive_whatsapp_webhook(
+    payload: dict[str, Any] = Body(...),
     session: Session = Depends(get_session),
 ) -> WebhookActionResult:
-    payload: dict[str, Any] = await request.json()
-
     sender = ""
     text_body = ""
     try:
@@ -80,11 +78,11 @@ async def receive_whatsapp_webhook(
         user = find_user_by_phone(session, sender)
         result = process_whatsapp_command(session, user, text_body)
         if sender and result.reply:
-            sent, err = await send_whatsapp_message(sender, result.reply)
+            sent, err = send_whatsapp_message(sender, result.reply)
             result.whatsapp_sent = sent
             result.whatsapp_error = err
         return result
-    except Exception as exc:
+    except BaseException as exc:
         logger.exception("Unhandled error in receive_whatsapp_webhook")
         return WebhookActionResult(
             status="error",

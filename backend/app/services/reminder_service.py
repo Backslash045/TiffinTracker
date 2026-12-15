@@ -114,7 +114,7 @@ def _is_reminder_due(hhmm: str, now_ist: datetime) -> bool:
     return 0 <= (now_minutes - target_minutes) < 60
 
 
-async def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> dict:
+def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> dict:
     """Process 24h auto-skips and send due per-slot interactive reminders for all verified users."""
     current_utc = _ensure_utc(now or utc_now())
     current_ist = current_utc.astimezone(IST)
@@ -148,7 +148,7 @@ async def run_daily_reminder_job(session: Session, now: Optional[datetime] = Non
                 f"Did you have your *{slot}* tiffin today? Tap an option below "
                 f"(unanswered messages auto-mark as Skipped after 24h):"
             )
-            sent, _ = await send_whatsapp_buttons(
+            sent, _ = send_whatsapp_buttons(
                 user.phone_number,
                 body,
                 [

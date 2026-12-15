@@ -8,7 +8,7 @@ router = APIRouter(prefix="/api/cron", tags=["cron"])
 
 
 @router.api_route("/daily-reminder", methods=["GET", "POST"])
-async def trigger_daily_reminder(
+def trigger_daily_reminder(
     authorization: str = Header(default=""),
     session: Session = Depends(get_session),
 ) -> dict:
@@ -16,4 +16,4 @@ async def trigger_daily_reminder(
         expected = f"Bearer {settings.CRON_SECRET}"
         if authorization != expected:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid cron secret.")
-    return await run_daily_reminder_job(session)
+    return run_daily_reminder_job(session)

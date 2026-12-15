@@ -38,5 +38,6 @@ app.include_router(cron.router)
 def health_check() -> dict[str, str | bool]:
     return {
         "status": "ok",
+        "version": "v4-sync",
         "whatsapp_configured": settings.whatsapp_configured,
     }
