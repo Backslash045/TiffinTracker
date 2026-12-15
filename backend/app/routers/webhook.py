@@ -59,7 +59,7 @@ def receive_whatsapp_webhook(
             elif interactive.get("type") == "list_reply":
                 list_reply = interactive.get("list_reply", {})
                 text_body = str(list_reply.get("id") or list_reply.get("title") or "")
-    except (IndexError, KeyError, TypeError) as exc:
+    except (IndexError, KeyError, TypeError, AttributeError) as exc:
         logger.warning("Malformed WhatsApp payload: %s", exc)
         return WebhookActionResult(
             status="ignored",
