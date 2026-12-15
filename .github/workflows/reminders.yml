@@ -1,0 +1,22 @@
+name: TiffinTrack Daily Meal Reminders
+
+on:
+  schedule:
+    # Run every 15 minutes 24/7 (triggers each user's configured IST reminder times)
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping TiffinTrack Cron Endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS -H "Authorization: Bearer $CRON_SECRET" "https://tiffin-tracker-azure.vercel.app/api/cron/daily-reminder"
+          else
+            curl -fsS "https://tiffin-tracker-azure.vercel.app/api/cron/daily-reminder"
+          fi
+          echo ""
