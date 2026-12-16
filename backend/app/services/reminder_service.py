@@ -156,6 +156,7 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
                     (f"{slot.lower()} nonveg", f"Non-Veg ({slot})"),
                     (f"{slot.lower()} skip", f"Skip ({slot})"),
                 ],
+                phone_number_id=pkg.whatsapp_phone_number_id or None,
             )
             state[slot] = {"date": today_str, "sent_at": current_utc.isoformat()}
             pkg.slot_reminders_state = state

@@ -27,9 +27,21 @@ def _upgrade_v1_to_v2_if_needed() -> None:
                 conn.execute(text("DROP TABLE IF EXISTS packageconfig"))
 
 
+def _ensure_package_columns() -> None:
+    """Safely add new optional columns on existing databases."""
+    inspector = inspect(engine)
+    if "packageconfig" not in inspector.get_table_names():
+        return
+    cols = {col["name"] for col in inspector.get_columns("packageconfig")}
+    if "whatsapp_phone_number_id" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE packageconfig ADD COLUMN whatsapp_phone_number_id VARCHAR"))
+
+
 def init_db() -> None:
     _upgrade_v1_to_v2_if_needed()
     SQLModel.metadata.create_all(engine)
+    _ensure_package_columns()
 
 
 def get_session() -> Generator[Session, None, None]:

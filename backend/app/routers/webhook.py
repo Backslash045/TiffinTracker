@@ -8,6 +8,7 @@ from app.database import get_session
 from app.models import User
 from app.schemas import WebhookActionResult, WebhookSimulateRequest
 from app.services.auth_service import find_user_by_phone, get_current_user
+from app.services.dashboard_service import get_package_config
 from app.services.whatsapp_client import send_whatsapp_message
 from app.services.whatsapp_parser import process_whatsapp_command
 
@@ -79,6 +80,12 @@ def receive_whatsapp_webhook(
 
     try:
         user = find_user_by_phone(session, sender)
+        if user and incoming_phone_number_id:
+            pkg = get_package_config(session, user.id)  # type: ignore[arg-type]
+            if pkg.whatsapp_phone_number_id != incoming_phone_number_id:
+                pkg.whatsapp_phone_number_id = incoming_phone_number_id
+                session.add(pkg)
+                session.commit()
         result = process_whatsapp_command(session, user, text_body)
         if sender and result.reply:
             sent, err = send_whatsapp_message(
