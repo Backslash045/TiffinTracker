@@ -33,10 +33,13 @@ def receive_whatsapp_webhook(
 ) -> WebhookActionResult:
     sender = ""
     text_body = ""
+    incoming_phone_number_id = ""
     try:
         entries = payload.get("entry", [])
         changes = entries[0].get("changes", []) if entries else []
         value = changes[0].get("value", {}) if changes else {}
+        metadata = value.get("metadata", {}) or {}
+        incoming_phone_number_id = str(metadata.get("phone_number_id", "") or "")
         messages = value.get("messages", [])
         if not messages:
             return WebhookActionResult(
@@ -78,7 +81,11 @@ def receive_whatsapp_webhook(
         user = find_user_by_phone(session, sender)
         result = process_whatsapp_command(session, user, text_body)
         if sender and result.reply:
-            sent, err = send_whatsapp_message(sender, result.reply)
+            sent, err = send_whatsapp_message(
+                sender,
+                result.reply,
+                phone_number_id=incoming_phone_number_id or None,
+            )
             result.whatsapp_sent = sent
             result.whatsapp_error = err
         return result

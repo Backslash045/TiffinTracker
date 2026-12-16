@@ -6,9 +6,12 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
-def _post_whatsapp_sync(payload: dict) -> tuple[bool, Optional[str]]:
+def _post_whatsapp_sync(
+    payload: dict,
+    phone_number_id: Optional[str] = None,
+) -> tuple[bool, Optional[str]]:
     token = settings.WHATSAPP_TOKEN.strip()
-    phone_id = settings.PHONE_NUMBER_ID.strip()
+    phone_id = (phone_number_id or settings.PHONE_NUMBER_ID).strip()
     url = f"https://graph.facebook.com/v21.0/{phone_id}/messages"
     headers = {
         "Authorization": f"Bearer {token}",
@@ -28,9 +31,14 @@ def _post_whatsapp_sync(payload: dict) -> tuple[bool, Optional[str]]:
         return False, err
 
 
-def send_whatsapp_message(to_phone: str, text: str) -> tuple[bool, Optional[str]]:
+def send_whatsapp_message(
+    to_phone: str,
+    text: str,
+    phone_number_id: Optional[str] = None,
+) -> tuple[bool, Optional[str]]:
     """Send a plain text reply via Meta WhatsApp Cloud API."""
-    if not settings.whatsapp_configured:
+    effective_phone_id = (phone_number_id or settings.PHONE_NUMBER_ID).strip()
+    if not (settings.WHATSAPP_TOKEN.strip() and effective_phone_id):
         logger.info("[WhatsApp Mock Reply -> %s]: %s", to_phone, text)
         return False, "WhatsApp credentials not configured"
 
@@ -40,16 +48,18 @@ def send_whatsapp_message(to_phone: str, text: str) -> tuple[bool, Optional[str]
         "type": "text",
         "text": {"body": text},
     }
-    return _post_whatsapp_sync(payload)
+    return _post_whatsapp_sync(payload, phone_number_id=effective_phone_id)
 
 
 def send_whatsapp_buttons(
     to_phone: str,
     body_text: str,
     buttons: list[tuple[str, str]],
+    phone_number_id: Optional[str] = None,
 ) -> tuple[bool, Optional[str]]:
     """Send an interactive quick-reply button message (max 3 buttons, 20-char titles)."""
-    if not settings.whatsapp_configured:
+    effective_phone_id = (phone_number_id or settings.PHONE_NUMBER_ID).strip()
+    if not (settings.WHATSAPP_TOKEN.strip() and effective_phone_id):
         logger.info("[WhatsApp Mock Buttons -> %s]: %s | %s", to_phone, body_text, buttons)
         return False, "WhatsApp credentials not configured"
 
@@ -71,4 +81,4 @@ def send_whatsapp_buttons(
             },
         },
     }
-    return _post_whatsapp_sync(payload)
+    return _post_whatsapp_sync(payload, phone_number_id=effective_phone_id)
