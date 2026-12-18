@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
@@ -8,7 +8,11 @@ import app.database as db_module
 from app.database import get_session
 from app.main import app
 from app.models import PackageConfig, utc_now
-from app.services.reminder_service import process_overdue_reminders_for_user
+from app.services.dashboard_service import IST
+from app.services.reminder_service import (
+    _due_reminder_date,
+    process_overdue_reminders_for_user,
+)
 
 
 @pytest.fixture(name="client")
@@ -210,3 +214,15 @@ def test_per_slot_24h_auto_skip(client):
     assert logs[0]["entry_type"] == "skip"
     assert logs[0]["meal_slot"] == "Night"
     assert logs[0]["source"] == "cron"
+
+
+def test_late_cross_midnight_reminder_window():
+    # 22:30 IST reminder evaluated at 00:41 AM IST next day should match yesterday's date
+    now_ist = datetime(2026, 12, 18, 0, 41, tzinfo=IST)
+    due_date = _due_reminder_date("22:30", now_ist)
+    assert due_date is not None
+    assert due_date.isoformat() == "2026-12-17"
+
+    # At 02:00 AM IST (> 3h after 22:30), it should no longer trigger
+    too_late = datetime(2026, 12, 18, 2, 0, tzinfo=IST)
+    assert _due_reminder_date("22:30", too_late) is None

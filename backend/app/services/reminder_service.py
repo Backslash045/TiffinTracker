@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from sqlmodel import Session, select
 from app.models import PackageConfig, TiffinLog, User, utc_now
@@ -82,15 +82,24 @@ def process_overdue_reminders_for_user(
     return skipped_count
 
 
-def has_logged_slot_today_ist(
+def has_logged_slot_for_date_ist(
     session: Session,
     user_id: int,
     slot: str,
-    now: Optional[datetime] = None,
+    target_date_ist: date,
 ) -> bool:
-    current_ist = _ensure_utc(now or utc_now()).astimezone(IST)
-    start_of_day_ist = current_ist.replace(hour=0, minute=0, second=0, microsecond=0)
-    start_utc = start_of_day_ist.astimezone(timezone.utc)
+    start_ist = datetime(
+        target_date_ist.year,
+        target_date_ist.month,
+        target_date_ist.day,
+        0,
+        0,
+        0,
+        tzinfo=IST,
+    )
+    end_ist = start_ist + timedelta(days=1)
+    start_utc = start_ist.astimezone(timezone.utc)
+    end_utc = end_ist.astimezone(timezone.utc)
 
     existing = session.exec(
         select(TiffinLog).where(
@@ -98,31 +107,39 @@ def has_logged_slot_today_ist(
             TiffinLog.meal_slot == slot,
             TiffinLog.entry_type.in_(["veg", "nonveg", "skip"]),  # type: ignore[attr-defined]
             TiffinLog.logged_at >= start_utc,
+            TiffinLog.logged_at < end_utc,
         )
     ).first()
     return existing is not None
 
 
-def _is_reminder_due(hhmm: str, now_ist: datetime) -> bool:
+def _due_reminder_date(hhmm: str, now_ist: datetime, window_minutes: int = 180) -> Optional[date]:
+    """Return the IST date a reminder belongs to if within [target, target + window_minutes)."""
     try:
         hour_str, min_str = hhmm.split(":", 1)
         target_minutes = int(hour_str) * 60 + int(min_str)
     except Exception:
-        return False
+        return None
+
     now_minutes = now_ist.hour * 60 + now_ist.minute
-    # Trigger if current IST time is within [target, target + 59 min]
-    return 0 <= (now_minutes - target_minutes) < 60
+    elapsed = (now_minutes - target_minutes) % 1440
+    if 0 <= elapsed < window_minutes:
+        # If elapsed wrapped past midnight, the reminder belongs to yesterday's IST date
+        if now_minutes < target_minutes:
+            return (now_ist - timedelta(days=1)).date()
+        return now_ist.date()
+    return None
 
 
 def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> dict:
     """Process 24h auto-skips and send due per-slot interactive reminders for all verified users."""
     current_utc = _ensure_utc(now or utc_now())
     current_ist = current_utc.astimezone(IST)
-    today_str = current_ist.date().isoformat()
 
     users = session.exec(select(User).where(User.whatsapp_verified == True)).all()  # noqa: E712
     total_auto_skipped = 0
     reminders_sent = 0
+    errors: list[str] = []
 
     for user in users:
         uid = user.id  # type: ignore[assignment]
@@ -136,11 +153,15 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
 
         for slot in pkg.active_slots:
             hhmm = times.get(slot)
-            if not hhmm or not _is_reminder_due(hhmm, current_ist):
+            if not hhmm:
                 continue
-            if state.get(slot, {}).get("date") == today_str:
+            target_date = _due_reminder_date(hhmm, current_ist)
+            if not target_date:
                 continue
-            if has_logged_slot_today_ist(session, uid, slot, current_utc):
+            target_date_str = target_date.isoformat()
+            if state.get(slot, {}).get("date") == target_date_str:
+                continue
+            if has_logged_slot_for_date_ist(session, uid, slot, target_date):
                 continue
 
             body = (
@@ -148,7 +169,7 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
                 f"Did you have your *{slot}* tiffin today? Tap an option below "
                 f"(unanswered messages auto-mark as Skipped after 24h):"
             )
-            sent, _ = send_whatsapp_buttons(
+            sent, err = send_whatsapp_buttons(
                 user.phone_number,
                 body,
                 [
@@ -158,17 +179,24 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
                 ],
                 phone_number_id=pkg.whatsapp_phone_number_id or None,
             )
-            state[slot] = {"date": today_str, "sent_at": current_utc.isoformat()}
+            state[slot] = {
+                "date": target_date_str,
+                "sent_at": current_utc.isoformat(),
+                **({"error": err} if err else {}),
+            }
             pkg.slot_reminders_state = state
             pkg.updated_at = current_utc
             session.add(pkg)
             session.commit()
             if sent:
                 reminders_sent += 1
+            elif err:
+                errors.append(f"user={uid} slot={slot}: {err}")
 
     return {
         "status": "ok",
         "users_checked": len(users),
         "auto_skipped": total_auto_skipped,
         "reminders_sent": reminders_sent,
+        **({"errors": errors} if errors else {}),
     }
