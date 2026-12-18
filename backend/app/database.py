@@ -33,9 +33,11 @@ def _ensure_package_columns() -> None:
     if "packageconfig" not in inspector.get_table_names():
         return
     cols = {col["name"] for col in inspector.get_columns("packageconfig")}
-    if "whatsapp_phone_number_id" not in cols:
-        with engine.begin() as conn:
+    with engine.begin() as conn:
+        if "whatsapp_phone_number_id" not in cols:
             conn.execute(text("ALTER TABLE packageconfig ADD COLUMN whatsapp_phone_number_id VARCHAR"))
+        if "is_paused" not in cols:
+            conn.execute(text("ALTER TABLE packageconfig ADD COLUMN is_paused BOOLEAN DEFAULT FALSE"))
 
 
 def init_db() -> None:

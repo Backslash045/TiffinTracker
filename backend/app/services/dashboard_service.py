@@ -35,6 +35,7 @@ def to_package_read(pkg: PackageConfig) -> PackageConfigRead:
         low_balance_threshold=pkg.low_balance_threshold,
         payment_day_of_month=pkg.payment_day_of_month,
         slot_reminder_times=pkg.slot_reminder_times,
+        is_paused=bool(pkg.is_paused),
         is_configured=pkg.is_configured,
         updated_at=pkg.updated_at,
     )

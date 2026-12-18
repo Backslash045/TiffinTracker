@@ -144,6 +144,7 @@ export const api = {
     low_balance_threshold?: number;
     payment_day_of_month?: number | null;
     slot_reminder_times?: Record<string, string>;
+    is_paused?: boolean;
   }) =>
     request<PackageConfig>("/api/package", {
       method: "PUT",

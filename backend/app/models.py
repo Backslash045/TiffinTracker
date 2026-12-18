@@ -31,6 +31,7 @@ class PackageConfig(SQLModel, table=True):
     slot_reminders_state_json: str = Field(default="{}")
     onboarding_temp_json: str = Field(default="{}")
     whatsapp_phone_number_id: Optional[str] = Field(default=None)
+    is_paused: bool = Field(default=False)
     is_configured: bool = Field(default=False)
     onboarding_state: str = Field(default="none")
     updated_at: datetime = Field(default_factory=utc_now)

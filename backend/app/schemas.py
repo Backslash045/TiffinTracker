@@ -41,6 +41,7 @@ class PackageConfigRead(BaseModel):
     low_balance_threshold: int
     payment_day_of_month: Optional[int] = None
     slot_reminder_times: dict[str, str]
+    is_paused: bool = False
     is_configured: bool
     updated_at: datetime
 
@@ -52,6 +53,7 @@ class PackageConfigUpdate(BaseModel):
     low_balance_threshold: Optional[int] = Field(default=None, ge=0, le=50)
     payment_day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
     slot_reminder_times: Optional[dict[str, str]] = None
+    is_paused: Optional[bool] = None
 
     @field_validator("active_slots")
     @classmethod

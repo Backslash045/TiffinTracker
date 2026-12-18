@@ -12,6 +12,7 @@ interface PackageSettingsModalProps {
     low_balance_threshold: number;
     payment_day_of_month?: number | null;
     slot_reminder_times?: Record<string, string>;
+    is_paused?: boolean;
   }) => Promise<void>;
 }
 
@@ -34,6 +35,7 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
     ...DEFAULT_TIMES,
     ...pkg.slot_reminder_times,
   });
+  const [isPaused, setIsPaused] = useState(pkg.is_paused);
   const [saving, setSaving] = useState(false);
 
   const toggleSlot = (slot: MealSlot) => {
@@ -57,6 +59,7 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
         low_balance_threshold: threshold,
         payment_day_of_month: parsedDay && parsedDay >= 1 && parsedDay <= 31 ? parsedDay : undefined,
         slot_reminder_times: reminderTimes,
+        is_paused: isPaused,
       });
       onClose();
     } finally {
@@ -185,6 +188,28 @@ export function PackageSettingsModal({ pkg, onClose, onSave }: PackageSettingsMo
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 dark:border-slate-700">
+            <div>
+              <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                Vacation Mode (Pause Reminders)
+              </p>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                Or text &ldquo;vacation&rdquo; / &ldquo;continue&rdquo; on WhatsApp
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsPaused((p) => !p)}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                isPaused
+                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300"
+                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              }`}
+            >
+              {isPaused ? "Paused" : "Active"}
+            </button>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

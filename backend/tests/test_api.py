@@ -12,6 +12,7 @@ from app.services.dashboard_service import IST
 from app.services.reminder_service import (
     _due_reminder_date,
     process_overdue_reminders_for_user,
+    run_daily_reminder_job,
 )
 
 
@@ -226,3 +227,34 @@ def test_late_cross_midnight_reminder_window():
     # At 02:00 AM IST (> 3h after 22:30), it should no longer trigger
     too_late = datetime(2026, 12, 18, 2, 0, tzinfo=IST)
     assert _due_reminder_date("22:30", too_late) is None
+
+
+def test_vacation_pause_and_continue_resume(client):
+    test_client, engine = client
+    reg = _register_user(test_client, "VacayUser", "919666666666", "pass1234")
+    uid = reg["user"]["id"]
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+
+    # Verify WhatsApp and configure Night at 22:30
+    test_client.post("/webhook/whatsapp", json=_meta_payload("hi", sender="919666666666"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("pass1234", sender="919666666666"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("1 night", sender="919666666666"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("10:30 PM", sender="919666666666"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("skip", sender="919666666666"))
+    test_client.post("/webhook/whatsapp", json=_meta_payload("no", sender="919666666666"))
+
+    # Say "vacation" -> pauses reminders and prevents auto-skip
+    v = test_client.post("/webhook/whatsapp", json=_meta_payload("vacation", sender="919666666666"))
+    assert "Vacation Mode ON" in v.json()["reply"]
+    assert test_client.get("/api/dashboard", headers=headers).json()["package"]["is_paused"] is True
+
+    with Session(engine) as session:
+        due_utc = datetime(2026, 12, 18, 17, 5, tzinfo=IST)
+        res = run_daily_reminder_job(session, now=due_utc)
+        assert res["reminders_sent"] == 0
+        assert res["auto_skipped"] == 0
+
+    # Say "continue" -> resumes reminders
+    c = test_client.post("/webhook/whatsapp", json=_meta_payload("continue", sender="919666666666"))
+    assert "Welcome back" in c.json()["reply"]
+    assert test_client.get("/api/dashboard", headers=headers).json()["package"]["is_paused"] is False

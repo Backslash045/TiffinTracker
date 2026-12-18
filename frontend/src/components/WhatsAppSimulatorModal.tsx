@@ -19,6 +19,8 @@ const SAMPLE_COMMANDS = [
   "veg",
   "nonveg",
   "skip",
+  "vacation",
+  "continue",
   "status",
   "undo",
 ];

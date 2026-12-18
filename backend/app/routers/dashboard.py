@@ -56,6 +56,10 @@ def update_package(
         times = dict(pkg.slot_reminder_times)
         times.update(payload.slot_reminder_times)
         pkg.slot_reminder_times = times
+    if payload.is_paused is not None:
+        pkg.is_paused = payload.is_paused
+        if payload.is_paused:
+            pkg.slot_reminders_state = {}
 
     pkg.is_configured = True
     pkg.onboarding_state = "none"

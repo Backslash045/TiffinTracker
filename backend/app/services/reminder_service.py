@@ -29,6 +29,8 @@ def process_overdue_reminders_for_user(
 ) -> int:
     """Auto-log 'skip' for any slot whose reminder has gone unanswered for >= 24h."""
     pkg = get_package_config(session, user_id)
+    if pkg.is_paused:
+        return 0
     state = dict(pkg.slot_reminders_state)
     if not state:
         return 0
@@ -145,7 +147,7 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
         uid = user.id  # type: ignore[assignment]
         total_auto_skipped += process_overdue_reminders_for_user(session, uid, current_utc)
         pkg = get_package_config(session, uid)
-        if not pkg.is_configured:
+        if not pkg.is_configured or pkg.is_paused:
             continue
 
         times = pkg.slot_reminder_times

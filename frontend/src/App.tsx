@@ -3,6 +3,8 @@ import {
   LogOut,
   MessageCircle,
   Moon,
+  Palmtree,
+  Play,
   RefreshCw,
   Settings,
   Sun,
@@ -175,8 +177,14 @@ export default function App() {
     low_balance_threshold: number;
     payment_day_of_month?: number | null;
     slot_reminder_times?: Record<string, string>;
+    is_paused?: boolean;
   }) => {
     await api.updatePackage(payload);
+    await fetchData();
+  };
+
+  const handleTogglePause = async (paused: boolean) => {
+    await api.updatePackage({ is_paused: paused });
     await fetchData();
   };
 
@@ -274,6 +282,25 @@ export default function App() {
           </div>
         ) : summary ? (
           <>
+            {summary.package.is_paused && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/80 dark:bg-amber-950/30">
+                <div className="flex items-center gap-2.5 text-sm font-medium text-amber-800 dark:text-amber-300">
+                  <Palmtree className="h-4 w-4 shrink-0" />
+                  <span>
+                    Vacation Mode is ON — daily WhatsApp reminders and 24h auto-skips are paused.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTogglePause(false)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Resume Reminders
+                </button>
+              </div>
+            )}
+
             <OverviewCards
               summary={summary}
               counterScope={counterScope}

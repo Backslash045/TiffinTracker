@@ -577,7 +577,39 @@ def process_whatsapp_command(
             remaining_meals=remaining,
         )
 
-    # 1. Help command
+    # 1. Vacation / Pause & Continue / Resume commands
+    if lower in {"vacation", "pause", "away", "holiday", "break"}:
+        pkg.is_paused = True
+        pkg.slot_reminders_state = {}
+        pkg.updated_at = utc_now()
+        session.add(pkg)
+        session.commit()
+        return WebhookActionResult(
+            status="ok",
+            reply=(
+                "🏖️ *Vacation Mode ON*\n"
+                "Daily reminders and 24h auto-skips are paused. "
+                "Text `continue` anytime when you're back!"
+            ),
+            remaining_meals=get_remaining_meals(session, uid),
+        )
+
+    if lower in {"continue", "resume", "back", "unpause"}:
+        pkg.is_paused = False
+        pkg.updated_at = utc_now()
+        session.add(pkg)
+        session.commit()
+        remaining = get_remaining_meals(session, uid)
+        return WebhookActionResult(
+            status="ok",
+            reply=(
+                f"▶️ *Welcome back!* Vacation mode is OFF and daily reminders are active again.\n"
+                f"Meals remaining: *{remaining}*."
+            ),
+            remaining_meals=remaining,
+        )
+
+    # 2. Help command
     if lower in {"help", "?", "commands", "hi", "hello", "hey"}:
         reply = (
             f"🍱 *TiffinTrack ({user.name})*\n"
@@ -586,6 +618,7 @@ def process_whatsapp_command(
             "• `lunch nonveg` / `morning veg` — Log with specific slot\n"
             "• `paid 3000 for 30 meals` — Log advance top-up\n"
             "• `status` — Check balance, cycle stats & payment due date\n"
+            "• `vacation` / `continue` — Pause or resume reminders\n"
             "• `setup` — Update meals/day, reminder times & payment date\n"
             "• `undo` — Revert the last logged entry\n"
             "• `lock` — Require password again on WhatsApp"
@@ -604,12 +637,14 @@ def process_whatsapp_command(
             if summary.next_payment_due_date is not None
             else ""
         )
+        paused_line = "\n• 🏖️ Vacation Mode: *ON* (text `continue` to resume)" if pkg.is_paused else ""
         reply = (
             f"📊 *TiffinTrack Status ({user.name})*\n"
             f"• Meals remaining: *{summary.remaining_meals}* (~{summary.estimated_days_left} days)\n"
             f"• Current cycle: {summary.cycle_veg_count} Veg | {summary.cycle_nonveg_count} Non-Veg | {summary.cycle_skip_count} Skipped\n"
             f"• Package: {summary.package.package_name} ({', '.join(summary.package.active_slots)})"
             f"{due_line}"
+            f"{paused_line}"
             f"{_low_balance_suffix(summary.remaining_meals, pkg.low_balance_threshold)}"
         )
         return WebhookActionResult(
