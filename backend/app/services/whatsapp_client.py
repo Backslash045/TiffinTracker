@@ -18,7 +18,7 @@ def _post_whatsapp_sync(
         "Content-Type": "application/json",
     }
     try:
-        with httpx.Client(timeout=8.0) as client:
+        with httpx.Client(timeout=5.0) as client:
             response = client.post(url, json=payload, headers=headers)
             if response.status_code >= 400:
                 err = f"WhatsApp API error ({response.status_code}): {response.text}"

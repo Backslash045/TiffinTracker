@@ -217,16 +217,22 @@ def test_per_slot_24h_auto_skip(client):
     assert logs[0]["source"] == "cron"
 
 
-def test_late_cross_midnight_reminder_window():
-    # 22:30 IST reminder evaluated at 00:41 AM IST next day should match yesterday's date
-    now_ist = datetime(2026, 12, 18, 0, 41, tzinfo=IST)
-    due_date = _due_reminder_date("22:30", now_ist)
+def test_reminder_window_ist_and_no_1am_reminders():
+    # 22:30 IST reminder triggers at 22:45 IST on the same day
+    on_time_ist = datetime(2026, 12, 18, 22, 45, tzinfo=IST)
+    due_date = _due_reminder_date("22:30", on_time_ist)
     assert due_date is not None
-    assert due_date.isoformat() == "2026-12-17"
+    assert due_date.isoformat() == "2026-12-18"
 
-    # At 02:00 AM IST (> 3h after 22:30), it should no longer trigger
-    too_late = datetime(2026, 12, 18, 2, 0, tzinfo=IST)
-    assert _due_reminder_date("22:30", too_late) is None
+    # At 01:00 AM IST (> 60m after 22:30), it must NOT wake the user up
+    one_am = datetime(2026, 12, 19, 1, 0, tzinfo=IST)
+    assert _due_reminder_date("22:30", one_am) is None
+
+    # Late-night 23:45 IST reminder caught at 00:10 AM IST wraps to yesterday's IST date
+    late_wrap = datetime(2026, 12, 19, 0, 10, tzinfo=IST)
+    wrapped_due = _due_reminder_date("23:45", late_wrap)
+    assert wrapped_due is not None
+    assert wrapped_due.isoformat() == "2026-12-18"
 
 
 def test_vacation_pause_and_continue_resume(client):

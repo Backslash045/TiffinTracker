@@ -115,7 +115,7 @@ def has_logged_slot_for_date_ist(
     return existing is not None
 
 
-def _due_reminder_date(hhmm: str, now_ist: datetime, window_minutes: int = 180) -> Optional[date]:
+def _due_reminder_date(hhmm: str, now_ist: datetime, window_minutes: int = 60) -> Optional[date]:
     """Return the IST date a reminder belongs to if within [target, target + window_minutes)."""
     try:
         hour_str, min_str = hhmm.split(":", 1)
@@ -197,6 +197,7 @@ def run_daily_reminder_job(session: Session, now: Optional[datetime] = None) -> 
 
     return {
         "status": "ok",
+        "server_time_ist": current_ist.strftime("%Y-%m-%d %H:%M IST"),
         "users_checked": len(users),
         "auto_skipped": total_auto_skipped,
         "reminders_sent": reminders_sent,
